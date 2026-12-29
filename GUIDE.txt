@@ -1,0 +1,41 @@
+KETTLEHOUSE - MISE EN LIGNE (environ 20 minutes)
+
+1. BASE DE DONNÉES (supabase.com)
+   a. Créez un compte, puis "New project" (région Europe).
+   b. SQL Editor > collez TOUT le contenu de supabase.sql > Run.
+   c. Authentication > Sign In / Providers : désactivez "Allow new users to sign up".
+
+2. UTILISATEURS
+   a. Authentication > Users > Add user > Create new user (cochez "Auto confirm user").
+      Une adresse par personne, avec un mot de passe solide.
+   b. Pour VOUS nommer administrateur, dans SQL Editor (avec votre adresse) :
+
+      update profiles set role='admin' where email='votre@adresse.com';
+
+   c. Les autres accès se donnent ensuite dans l'application : Suivi > Utilisateurs > Accès.
+      Un nouveau compte est bloqué tant que vous ne lui avez pas donné un accès.
+
+3. CONNEXION DE L'APPLICATION
+   Project Settings > API : copiez l'adresse du projet (Project URL) et la clé
+   "anon" ou "publishable" dans config.js.
+   Ne mettez JAMAIS la clé "service_role" / "secret" dans l'application.
+
+4. VERCEL
+   vercel.com/drop > déposez le dossier ou le zip > Deploy.
+
+LES ACCÈS
+   Vendeur        : ventes, tickets, dépenses de caisse, arrêt de caisse.
+   Manager        : stock (réceptions, pertes), inventaire.
+   Administrateur : tout, plus annulation des ventes, offerts, menu, utilisateurs,
+                    récap de la soirée.
+
+IMPRESSION
+   Bouton "Imprimer" sur chaque ticket. L'imprimante doit être reconnue par le
+   téléphone ou l'ordinateur. Sur Android, une imprimante thermique Bluetooth
+   demande souvent une application de service d'impression (par ex. RawBT).
+   Le ticket est prévu pour du papier 80 mm.
+
+À SAVOIR
+   - Une connexion internet est nécessaire.
+   - La soirée se termine à 4 h du matin.
+   - Faites l'arrêt de caisse de chaque vendeur avant le récap de soirée.
