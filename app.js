@@ -6,7 +6,7 @@ const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const N=n=>n?'N° '+String(n).padStart(6,'0'):'';
 const somme=l=>l.reduce((a,x)=>a+x.p*x.n,0);
 const PAYS=['Espèces','Orange Money','Moov Money','Carte bancaire'];
-let sb,me=null,D={},tab='',rayon='Cuisine',cat='Tout',search='',date=jour(),cart=[],table='',heldId=null,heldNum=null,signup=false,pick=null,ed=null,busy=false,saleId=null;
+let sb,me=null,D={},tab='',rayon='Cuisine',cat='Tout',search='',date=jour(),period=1,cart=[],table='',cmd=null,lot=null,pick=null,ed=null,busy=false,signup=false;
 const dlg=$('#dlg');
 const open_=h=>{dlg.innerHTML=h;if(!dlg.open)dlg.showModal()},close_=()=>dlg.close();
 const say=m=>open_(`<p>${esc(m)}</p><div class="act"><button class="p" data-a="close">OK</button></div>`);
@@ -39,156 +39,202 @@ function login(){me=null;$('#out').hidden=true;$('#nav').innerHTML='';$('#bar').
  <div class="act">${btn('mode','','Se connecter',!signup)}${btn('mode','new','➕ Nouveau compte',signup)}</div>
  ${signup?'<label>Nom et prénom</label><input id="nm" autocomplete="name">':''}<label>Adresse e-mail</label><input id="em" type="email" autocomplete="username"><label>Mot de passe${signup?' (8 caractères minimum)':''}</label><div style="display:flex;gap:8px"><input id="pw" type="password" autocomplete="${signup?'new':'current'}-password"><button type="button" data-a="eye" aria-pressed="false" style="white-space:nowrap">👁 Afficher</button></div>
  <div class="act">${signup?btn('signup','','Créer mon compte',1):btn('signin','','Se connecter',1)}</div>${installee()?'':`<div class="act">${btn('install','','📲 Installer l’application')}</div>`}`}
+const ROLES={aucun:'Bloqué',proprietaire:'Propriétaire',admin:'Administrateur général',gestionnaire:'Gestionnaire',caissier:'Caissier',serveur:'Serveur',barman:'Barman',cuisinier:'Cuisinier',magasinier:'Magasinier'};
+const CATS=['Salaires','Factures (eau, électricité, gaz)','Loyer et charges','Entretien','Transport','Achat de marchandises','Autre'];
+const DIR=['proprietaire','gestionnaire','admin'],GERE=['gestionnaire','admin'];
+const TABS=[['dash','📊 Tableau',DIR],['valid','✅ Validations',DIR],['vente','🧾 Commandes',['caissier','serveur','barman',...GERE]],['prep','👨‍🍳 Préparation',['cuisinier','barman',...GERE]],['caisse','💰 Caisse',['caissier',...GERE]],['ventes','🧮 Ventes',['proprietaire']],['stock','📦 Stock',['magasinier',...DIR]],['mystock','📦 Mon stock',['caissier','barman','cuisinier']],['dep','💸 Dépenses',DIR],['menu','🍽️ Menu et fiches',DIR],['equipe','👥 Équipe',DIR],['journal','🗂️ Journal',DIR]];
+const tabs=()=>TABS.filter(t=>t[2].includes(me.role));
 async function enter(user){
  me=ok_(await sb.from('profiles').select('*').eq('id',user.id))[0];
  $('#out').hidden=false;
- if(!me||me.role==='aucun'){$('#view').innerHTML=`<p>Compte créé, en attente de validation. L’administrateur doit vous attribuer un accès.</p><div class="act">${btn('reload','','🔄 Vérifier à nouveau',1)}</div>`;me=null;return}
- $('#who').textContent=me.nom+' · '+({vendeur:'Vendeur',manager:'Manager',admin:'Administrateur'})[me.role];
+ if(!me||me.role==='aucun'){$('#view').innerHTML=`<p>Compte créé, en attente de validation. Le gestionnaire doit vous attribuer un accès.</p><div class="act">${btn('reload','','🔄 Vérifier à nouveau',1)}</div>`;me=null;return}
+ $('#who').textContent=me.nom+' · '+ROLES[me.role];$('#clock').hidden=false;
  tab=tabs()[0][0];await load();render();
 }
-const tabs=()=>[['caisse','🧾 Vente',['vendeur','admin']],['arret','🔒 Caisse',['vendeur','admin']],['stock','📦 Stock',['manager','admin']],['inv','📋 Inventaire',['manager','admin']],['admin','📊 Suivi',['admin']],['menu','🍽️ Menu',['admin']]].filter(t=>t[2].includes(me.role));
 async function get(t,f){let q=sb.from(t).select('*');if(f)q=f(q);return ok_(await q)}
-async function all(t,f){let out=[];for(let i=0;;i+=1000){const page=await get(t,q=>(f?f(q):q).range(i,i+999));out=out.concat(page);if(page.length<1000)return out}}
+async function all(t,f){let out=[];for(let i=0;;i+=1000){const p=await get(t,q=>(f?f(q):q).range(i,i+999));out=out.concat(p);if(p.length<1000)return out}}
+const rpc=async(f,a)=>ok_(await sb.rpc(f,a));
+const un=r=>Array.isArray(r)?r[0]:r;
+const depuis=()=>jour(new Date(date+'T12:00Z').getTime()-(period-1)*864e5+4*36e5);
 async function load(){
- const day=q=>q.eq('jour',date),W={config:get('config'),menu:all('menu',q=>q.order('id'))};
- if(is('vendeur','admin')){W.held=get('held');W.mine=all('sales',q=>q.eq('uid',me.id).is('closure_id',null).order('t',{ascending:false}));W.dep=get('expenses',q=>q.eq('uid',me.id).is('closure_id',null));W.clos=get('closures',q=>q.eq('uid',me.id).order('id',{ascending:false}).limit(10))}
- if(is('manager','admin')){W.stock=all('stock',q=>q.order('nom'));W.moves=get('moves',q=>q.order('id',{ascending:false}).limit(80))}
- if(is('admin')){W.sales=all('sales',q=>day(q).order('t',{ascending:false}));W.exp=get('expenses',day);W.achats=get('moves',q=>day(q).gt('cout',0));W.closday=get('closures',day);W.users=get('profiles',q=>q.order('nom'))}
+ const W={config:get('config'),menu:all('menu',q=>q.order('id'))},id=me.id,in_=q=>q.gte('jour',depuis()).lte('jour',date);
+ const is_=(...r)=>r.includes(me.role);
+ if(is_('caissier','serveur','barman',...GERE))W.open=all('commandes',q=>q.eq('statut','ouverte').order('num'));
+ if(is_('cuisinier','barman',...GERE))W.prep=rpc('preparation');
+ if(is_('caissier',...GERE)){W.mine=all('commandes',q=>q.eq('caissier_uid',id).is('closure_id',null).order('num',{ascending:false}));W.clos=get('closures',q=>q.eq('uid',id).order('id',{ascending:false}).limit(10))}
+ if(is_('caissier','barman','cuisinier'))W.dispo=rpc('dispo');
+ if(is_('barman','cuisinier'))W.decl=get('declarations',q=>q.eq('uid',id).order('id',{ascending:false}).limit(20));
+ if(is_('magasinier',...DIR)){W.stock=all('stock',q=>q.order('nom'));W.moves=get('moves',q=>q.order('id',{ascending:false}).limit(100));W.decl=get('declarations',q=>q.order('id',{ascending:false}).limit(50))}
+ if(is_(...DIR)){
+  W.sales=all('commandes',q=>q.eq('statut','payee').gte('paye_jour',depuis()).lte('paye_jour',date).order('num',{ascending:false}));
+  W.annul=all('commandes',q=>in_(q.eq('statut','annulee')));W.exp=all('expenses',q=>in_(q).order('id',{ascending:false}));W.mv=all('moves',in_);
+  W.closday=get('closures',q=>in_(q).order('id',{ascending:false}));W.users=get('profiles',q=>q.order('nom'));W.pres=all('presences',q=>in_(q).order('id',{ascending:false}));
+  W.val=get('validations',q=>q.order('id',{ascending:false}).limit(60));W.audit=get('audit',q=>q.order('id',{ascending:false}).limit(80))}
  const k=Object.keys(W),v=await Promise.all(Object.values(W));k.forEach((n,i)=>D[n]=v[i]);logo();
 }
 async function refresh(){await load();render()}
-// mise à jour automatique, sauf pendant une saisie
-setInterval(()=>{const a=document.activeElement;if(me&&!busy&&!dlg.open&&!(a&&/INPUT|SELECT/.test(a.tagName))&&tab!=='inv')refresh().then(()=>warn('')).catch(()=>warn('Connexion perdue : les données affichées peuvent être anciennes.'))},20000);
+setInterval(()=>{const a=document.activeElement;if(me&&!busy&&!dlg.open&&!(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))&&!['stock','dep'].includes(tab))refresh().then(()=>warn('')).catch(()=>warn('Connexion perdue : les données affichées peuvent être anciennes.'))},15000);
 
-/* ---------- vues ---------- */
 const items=()=>D.menu.map(r=>({id:r.id,...r.data})).filter(x=>x.v).sort((a,b)=>(a.o??1e9)-(b.o??1e9));
-const total=()=>cart.reduce((a,l)=>a+l.p*l.n,0);
+const total=()=>cart.reduce((a,l)=>a+l.p*l.n,0),sum=(l,f)=>l.reduce((a,x)=>a+ +f(x),0);
+const row=(t,sub,right='',cls='mu')=>`<div class="row"><div>${t}<div class="${cls}">${sub}</div></div>${right}</div>`;
+const vide=t=>`<p class="mu">${t||'Aucun.'}</p>`;
+const can=(...r)=>r.includes(me.role);
 function render(){
  if(!me)return;
- $('#nav').innerHTML=tabs().map(([k,t])=>`<button class="${tab===k?'on':''}" data-a="tab" data-v="${k}">${t}</button>`).join('');
- const n=cart.reduce((a,l)=>a+l.n,0);$('#bar').hidden=!(tab==='caisse'&&n);$('#bar').textContent=`Voir la commande (${n}) · ${F(total())}`;
- const a=document.activeElement,foc=a&&a.id==='q';
- $('#view').innerHTML=({caisse:vCaisse,arret:vArret,stock:vStock,inv:vInv,admin:vAdmin,menu:vMenu})[tab]();
+ const att=can('proprietaire')?D.val.filter(v=>v.statut==='attente').length:0;
+ $('#nav').innerHTML=tabs().map(([k,t])=>`<button class="${tab===k?'on':''}" data-a="tab" data-v="${k}">${t}${k==='valid'&&att?' ('+att+')':''}</button>`).join('');
+ const n=cart.reduce((a,l)=>a+l.n,0);$('#bar').hidden=!(tab==='vente'&&n);$('#bar').textContent=`Voir la saisie (${n}) · ${F(total())}`;
+ const a=document.activeElement,foc=a&&a.id==='q',x=$('#nav').scrollLeft;
+ $('#view').innerHTML=V[tab]();
  if(foc){const q=$('#q');q.focus();q.setSelectionRange(q.value.length,q.value.length)}
 }
 const filtered=()=>items().filter(x=>(search?true:x.r===rayon&&(cat==='Tout'||x.cat===cat))&&norm(x.nom).includes(norm(search)));
-const catBar=()=>rayons()+chips(['Tout',...new Set(items().filter(x=>x.r===rayon).map(x=>x.cat))],cat,'cat');
+const catBar=()=>(can('barman')?'':rayons())+chips(['Tout',...new Set(items().filter(x=>x.r===rayon).map(x=>x.cat))],cat,'cat');
 const searchBox=()=>`<input id="q" placeholder="🔍 Rechercher" value="${esc(search)}">`;
-function vCaisse(){return searchBox()+(D.held.length?`<div class="chips">${D.held.map(h=>btn('resume',h.id,`${h.num?'🧾 '+N(h.num)+' non payé ·':'⏳'} ${esc(h.data.table)} · ${F(somme(h.data.lines))}`)).join('')}</div>`:'')+catBar()+
- `<div class="grid">${filtered().filter(x=>!x.off).map(x=>`<button class="it" data-a="add" data-v="${esc(x.id)}"><span>${esc(x.nom)}</span><b>${x.v.length>1?x.v.map(v=>Q(v.p)).join(' / ')+' F':x.v[0].p?F(x.v[0].p):'Prix à saisir'}</b></button>`).join('')||'<p>Aucun article.</p>'}</div>`}
-const saleRow=s=>`<div class="row"><div>${N(s.num)} · ${H(s.t)} ${esc(s.tbl||'')}<div class="${s.annule?'bad':'mu'}">${s.annule?'ANNULÉE':esc(s.pay)} · ${esc(s.par)}</div></div><strong>${F(s.total)}</strong>${btn('sale',s.id,'Ticket')}</div>`;
-function vArret(){const v=D.mine.filter(s=>!s.annule),dep=D.dep.filter(d=>!d.annule);
- return `<div class="kpi"><div>Mes ventes<b>${F(v.reduce((a,s)=>a+ +s.total,0))}</b></div><div>Tickets<b>${v.length}</b></div><div>Espèces<b>${F(v.filter(s=>s.pay==='Espèces').reduce((a,s)=>a+ +s.total,0))}</b></div><div>Dépenses<b>${F(dep.reduce((a,d)=>a+ +d.montant,0))}</b></div></div>
- <h2>Nouvelle dépense payée par la caisse</h2><input id="dl" placeholder="Libellé (glace, gaz…)"><label>Montant (F)</label><input id="dm" type="number" inputmode="numeric"><div class="act">${btn('expense','','Enregistrer la dépense')}</div>
- ${dep.map(d=>`<div class="row"><div>${esc(d.libelle)}</div><strong>${F(d.montant)}</strong></div>`).join('')}
- <div class="act">${btn('closeform','','🔒 Arrêt de caisse',1)}</div>
- <h2>Ventes en cours</h2>${D.mine.map(saleRow).join('')||'<p class="mu">Aucune vente.</p>'}
- <h2>Mes arrêts de caisse</h2>${D.clos.map(c=>`<div class="row"><div>${H(c.t)}<div class="mu">Écart ${F(c.data.ecart)}</div></div>${btn('closure',c.id,'Ticket')}</div>`).join('')}`}
-const stockList=fn=>rayons()+D.stock.filter(s=>s.grp===rayon).map(fn).join('');
-const low=()=>D.stock.filter(s=>s.compte&&+s.q<=+s.seuil);
-function vStock(){const l=low();return `${l.length?`<div class="note bad">⚠️ Stock bas (${l.length}) : ${l.map(s=>esc(s.nom)+' ('+Q(s.q)+')').join(', ')}</div>`:''}<div class="act">${btn('newstock','','+ Nouvel article',1)}</div>
- ${stockList(s=>`<div class="row"><div><strong>${esc(s.nom)}</strong><div class="${s.compte&&+s.q<=+s.seuil?'bad':'mu'}">${s.compte?Q(s.q)+' '+esc(s.unit)+' · alerte à '+Q(s.seuil):'Pas encore compté'}</div></div>${btn('stk',s.id,'Gérer')}</div>`)}
- <h2>Historique</h2>${D.moves.map(m=>`<div class="row"><div>${esc(m.nom)}<div class="mu">${H(m.t)} · ${({in:'Réception',out:'Sortie',set:'Inventaire'})[m.op]} · ${esc(m.par)}${+m.cout?' · '+F(m.cout):''}</div></div><span class="${+m.d<0?'bad':''}">${+m.d>0?'+':''}${Q(m.d)} → ${Q(m.q)}</span></div>`).join('')}`}
-const counts={};
-function vInv(){return `<div class="note">Saisissez les quantités comptées, puis validez. Les écarts sont enregistrés dans l’historique.</div>${stockList(s=>`<div class="row"><div>${esc(s.nom)}<div class="mu">Théorique : ${Q(s.q)} ${esc(s.unit)}</div></div><input class="ct" data-i="${esc(s.id)}" type="number" step="any" min="0" inputmode="decimal" value="${esc(counts[s.id]??'')}"></div>`)}<div class="act">${btn('saveinv','','✅ Valider l’inventaire',1)}</div>`}
-function recap(){const v=D.sales.filter(s=>!s.annule);return{v,ca:v.reduce((a,s)=>a+ +s.total,0),dep:D.exp.filter(d=>!d.annule).reduce((a,d)=>a+ +d.montant,0),ach:D.achats.reduce((a,m)=>a+ +m.cout,0)}}
-function vAdmin(){const r=recap(),att=D.users.filter(u=>u.role==='aucun').length;return `${att?`<div class="note">👤 ${att} compte(s) en attente : voir Utilisateurs en bas de page.</div>`:''}<label>Soirée du</label><input id="date" type="date" value="${date}">
- <div class="kpi" style="margin-top:8px"><div>Recettes<b>${F(r.ca)}</b></div><div>Ventes<b>${r.v.length}</b></div><div>Dépenses caisse<b>${F(r.dep)}</b></div><div>Achats stock<b>${F(r.ach)}</b></div><div>Solde<b>${F(r.ca-r.dep-r.ach)}</b></div><div>Stocks bas<b>${low().length}</b></div></div>
- <div class="act">${btn('nightrecap','','🖨️ Ticket récap de la soirée',1)}${btn('csv','','⬇️ CSV')}</div>
- <h2>Tickets non payés</h2>${enAttente().map(h=>`<div class="row"><div>${N(h.num)} · ${esc(h.data.table)}<div class="mu">${H(h.data.t)} · ${esc(h.data.par)} · ${F(somme(h.data.lines))}</div></div>${btn('reprint',h.id,'Ticket')}${btn('askbill',h.id,'Annuler')}</div>`).join('')||'<p class="mu">Aucun.</p>'}
- <h2>Arrêts de caisse</h2>${D.closday.map(c=>`<div class="row"><div>${esc(c.par)} · ${H(c.t)}<div class="${+c.data.ecart<0?'bad':'mu'}">Écart ${F(c.data.ecart)}</div></div>${btn('closure',c.id,'Ticket')}</div>`).join('')||'<p class="mu">Aucun.</p>'}
- <h2>Dépenses</h2>${D.exp.map(d=>`<div class="row"><div>${esc(d.libelle)}<div class="mu">${esc(d.par)}${d.annule?' · ANNULÉE':''}</div></div><strong>${F(d.montant)}</strong>${d.annule?'':btn('askdep',d.id,'Annuler')}</div>`).join('')||'<p class="mu">Aucune.</p>'}
- <h2>Ventes</h2>${D.sales.map(saleRow).join('')||'<p class="mu">Aucune.</p>'}
- <h2>Utilisateurs</h2>${D.users.map(u=>`<div class="row"><div>${esc(u.nom)}<div class="mu">${esc(u.email)} · ${esc(u.role)}</div></div>${u.id===me.id?'':btn('user',u.id,'Accès')}</div>`).join('')}
- <h2>Logo</h2><input id="lf" type="file" accept="image/*">`}
-function vMenu(){return searchBox()+`<div class="act">${btn('edit','','+ Nouvel article',1)}</div>`+catBar()+filtered().map(x=>`<div class="row"><div>${esc(x.nom)}<div class="mu">${esc(x.cat)} · ${x.v.map(v=>(v.n?esc(v.n)+' : ':'')+F(v.p)).join(' | ')}${x.off?' · indisponible':''}</div></div>${btn('edit',x.id,'Modifier')}</div>`).join('')}
+const periodBar=()=>`<div class="act">${[[1,'Jour'],[7,'7 jours'],[30,'30 jours']].map(([v,t])=>btn('period',v,t,period===v)).join('')}</div><label>Jusqu’au</label><input id="date" type="date" value="${date}">`;
+const cout=x=>x.v.map(v=>Object.entries(v.c||{}).reduce((a,[k,n])=>a+n*(D.stock?.find(s=>s.id===k)?.cu||0),0));
+const stats=()=>{const v=D.sales,ca=sum(v,s=>s.total),cogs=sum(v,s=>s.cout),dep=D.exp.filter(e=>!e.annule),dt=sum(dep,e=>e.montant),charges=sum(dep.filter(e=>e.cat!=='Achat de marchandises'),e=>e.montant),ach=sum(D.mv,m=>m.cout),
+ pertes=-sum(D.mv.filter(m=>m.op==='out'),m=>m.valeur),ecarts=sum(D.mv.filter(m=>m.op==='set'),m=>m.valeur),pay={},top={},emp={},srv={};
+ v.forEach(s=>{pay[s.pay]=(pay[s.pay]||0)+ +s.total;emp[s.caissier]=(emp[s.caissier]||0)+ +s.total;const q=srv[s.par]||(srv[s.par]={n:0,m:0});q.n++;q.m+=+s.total;s.lines.forEach(l=>{const t=top[l.nom]||(top[l.nom]={n:0,m:0});t.n+=l.n;t.m+=l.n*l.p})});
+ return{v,ca,cogs,dt,charges,ach,pertes,ecarts,pay,top,emp,srv,marge:ca-cogs,benef:ca-cogs-charges-pertes,val:sum(D.stock.filter(s=>+s.q>0),s=>s.q*s.cu),low:D.stock.filter(s=>s.compte&&+s.q<=+s.seuil),sansCout:D.stock.filter(s=>s.compte&&!+s.cu).length}};
+const saleRow=s=>row(`${N(s.num)} · ${esc(s.tbl||'')}`,`${H(s.paye_t||s.t)} · ${s.statut==='annulee'?'ANNULÉ : '+esc(s.motif):esc(s.pay||'non payé')} · ${esc(s.par)}`,`<strong>${F(s.total)}</strong>${btn('ticket',s.id,'Ticket')}`,s.statut==='annulee'?'bad':'mu');
+const stockRows=(l,action)=>l.filter(s=>(s.grp==='Cuisine'?'Cuisine':'Boissons')===rayon).map(s=>row(`<strong>${esc(s.nom)}</strong>`,s.compte?`${Q(s.q)} ${esc(s.unit)} · alerte à ${Q(s.seuil)}${action==='stk'&&+s.cu?' · coût '+F(s.cu):''}`:'Pas encore compté',action?btn(action,s.id,action==='stk'?'Gérer':'Déclarer'):'',s.compte&&+s.q<=+s.seuil?'bad':'mu')).join('');
+const V={
+ dash(){const s=stats(),k=(t,v)=>`<div>${t}<b>${v}</b></div>`,att=D.users.filter(u=>u.role==='aucun').length;
+  const best=Object.entries(s.top).sort((a,b)=>b[1].m-a[1].m).slice(0,8),dc=sum(D.closday,c=>c.data.ecart);
+  return `${att?`<div class="note">👤 ${att} compte(s) en attente d’un accès (onglet Équipe).</div>`:''}${s.low.length?`<div class="note bad">⚠️ Stock bas : ${s.low.map(x=>esc(x.nom)+' ('+Q(x.q)+')').join(', ')}</div>`:''}${periodBar()}
+  <div class="kpi" style="margin-top:8px">${k('Chiffre d’affaires',F(s.ca))}${k('Dépenses',F(s.dt))}${k('Achats de stock',F(s.ach))}${k('Marge brute estimée',F(s.marge))}${k('Bénéfice estimé',F(s.benef))}${k('Espèces encaissées',F(s.pay['Espèces']))}${k('Mobile Money',F((s.pay['Orange Money']||0)+(s.pay['Moov Money']||0)))}${k('Valeur du stock',F(s.val))}${k('Pertes et sorties',F(s.pertes))}${k('Écarts d’inventaire',F(s.ecarts))}${k('Écarts de caisse',F(dc))}${k('Tickets annulés',D.annul.length)}</div>
+  ${s.sansCout?`<p class="mu">${s.sansCout} article(s) sans coût d’achat : la marge est surestimée.</p>`:''}
+  <div class="act">${btn('recap','','🖨️ Ticket récap',1)}${btn('csv','','⬇️ Ventes CSV')}${btn('backup','','💾 Sauvegarde')}</div>
+  <h2>Produits les plus vendus</h2>${best.map(([n,t])=>row(esc(n),t.n+' vendu(s)',`<strong>${F(t.m)}</strong>`)).join('')||vide()}
+  <h2>Performance : encaissements</h2>${Object.entries(s.emp).map(([n,m])=>row(esc(n),'Caissier',`<strong>${F(m)}</strong>`)).join('')||vide()}
+  <h2>Performance : commandes</h2>${Object.entries(s.srv).map(([n,o])=>row(esc(n),o.n+' ticket(s)',`<strong>${F(o.m)}</strong>`)).join('')||vide()}
+  <h2>Arrêts de caisse</h2>${D.closday.map(c=>row(esc(c.par)+' · '+H(c.t),'Écart '+F(c.data.ecart),btn('closure',c.id,'Ticket'),+c.data.ecart<0?'bad':'mu')).join('')||vide()}`},
+ valid(){const T={prix:'Changement de prix',annulation:'Annulation',compte:'Compte'};return `<div class="note">${can('proprietaire')?'Approuvez ou refusez. Un refus rétablit la situation d’avant.':'Le propriétaire contrôle ici les prix, annulations et comptes modifiés.'}</div>${D.val.map(v=>row(esc(v.libelle),`${T[v.type]} · ${esc(v.par)} · ${H(v.t)} · ${v.statut==='attente'?'en attente':esc(v.statut==='validee'?'approuvé':'refusé')+' par '+esc(v.decide_par)}`,v.statut==='attente'&&can('proprietaire')?btn('yes',v.id,'✔️')+btn('no',v.id,'✖️'):'')).join('')||vide()}`},
+ vente(){const pay=can('caissier',...GERE);return `<div class="chips">${cmd?btn('newcmd','','➕ Nouvelle commande'):''}${D.open.map(c=>btn('open',c.id,`${N(c.num)} · ${esc(c.tbl)} · ${F(c.total)}`,cmd?.id===c.id)).join('')}</div>
+  ${cmd?`<div class="note">Ajout à la commande ${N(cmd.num)} (${esc(cmd.tbl)}). <div class="act">${btn('ticket',cmd.id,'🖨️ Ticket')}${pay?btn('payform',cmd.id,'💰 Encaisser',1):''}${can(...GERE)?btn('askcancel',cmd.id,'Annuler'):''}</div></div>`:''}
+  ${searchBox()}${catBar()}<div class="grid">${filtered().filter(x=>!x.off).map(x=>`<button class="it" data-a="add" data-v="${esc(x.id)}"><span>${esc(x.nom)}</span><b>${x.v.length>1?x.v.map(v=>Q(v.p)).join(' / ')+' F':x.v[0].p?F(x.v[0].p):'Prix à saisir'}</b></button>`).join('')||vide('Aucun article.')}</div>`},
+ prep(){return `<h2>À préparer et servir</h2>${D.prep.map(o=>`<div class="row"><div><strong>${N(o.num)} · ${esc(o.tbl)}</strong> · ${o.rayon}<div>${o.lignes.map(l=>l.n+' × '+esc(l.nom)).join('<br>')}</div><div class="mu">${H(o.t)} · ${esc(o.par)}</div></div>${btn('serve',o.id+'|'+o.rayon,'✅ Servi',1)}</div>`).join('')||vide('Rien à préparer.')}`},
+ caisse(){const v=D.mine.filter(s=>s.statut==='payee');return `<div class="kpi"><div>Mes ventes<b>${F(sum(v,s=>s.total))}</b></div><div>Tickets<b>${v.length}</b></div><div>Espèces<b>${F(sum(v.filter(s=>s.pay==='Espèces'),s=>s.total))}</b></div></div>
+  <h2>Commandes à encaisser</h2>${D.open.map(c=>row(`${N(c.num)} · ${esc(c.tbl)}`,esc(c.par),`<strong>${F(c.total)}</strong>${btn('ticket',c.id,'Ticket')}${btn('payform',c.id,'Encaisser',1)}`)).join('')||vide('Aucune.')}
+  <div class="act">${btn('closeform','','🔒 Clôture de caisse',1)}</div>
+  <h2>Ventes encaissées</h2>${D.mine.map(saleRow).join('')||vide()}
+  <h2>Mes clôtures</h2>${D.clos.map(c=>row(H(c.t),'Écart '+F(c.data.ecart),btn('closure',c.id,'Ticket'))).join('')||vide()}`},
+ ventes(){return periodBar()+`<h2>Ventes</h2>${D.sales.map(saleRow).join('')||vide()}<h2>Annulations</h2>${D.annul.map(saleRow).join('')||vide()}`},
+ stock(){const w=can('magasinier',...GERE),att=D.decl.filter(d=>d.statut==='attente');
+  return `${att.length&&w?`<h2>Déclarations à contrôler</h2>${att.map(d=>row(`${esc(d.type)} : ${esc(d.nom)} · ${Q(d.q)}`,`${esc(d.par)} · ${H(d.t)} ${esc(d.motif||'')}`,btn('dok',d.id,'✔️')+btn('dno',d.id,'✖️'))).join('')}`:''}
+  ${w?`<div class="act">${btn('newstock','','+ Nouvel article')}${btn('inv','','📋 Inventaire',1)}</div>`:'<div class="note">Consultation seule.</div>'}${rayons()}${stockRows(D.stock,w?'stk':'')}
+  <h2>Historique</h2>${D.moves.map(m=>row(esc(m.nom),`${H(m.t)} · ${({in:'Entrée',out:'Sortie',set:'Inventaire'})[m.op]} · ${esc(m.par)} ${esc(m.motif||'')}${+m.cout?' · '+F(m.cout):''}`,`<span class="${+m.d<0?'bad':''}">${+m.d>0?'+':''}${Q(m.d)} → ${Q(m.q)}</span>`)).join('')||vide()}`},
+ mystock(){const decl=can('barman','cuisinier');if(decl)rayon=me.role==='barman'?'Boissons':'Cuisine';else rayon='Boissons';
+  return `<div class="note">${decl?'Déclarez consommations, pertes et comptages. Le responsable du stock les contrôle.':'Disponibilité des boissons.'}</div>${stockRows(D.dispo,decl?'declform':'')}${decl?`<h2>Mes déclarations</h2>${D.decl.map(d=>row(`${esc(d.type)} : ${esc(d.nom)} · ${Q(d.q)}`,`${H(d.t)} · ${({attente:'en attente',validee:'validée',refusee:'refusée'})[d.statut]}`)).join('')||vide()}`:''}`},
+ dep(){const caisses=D.users.filter(u=>['caissier','gestionnaire','admin'].includes(u.role));
+  return `${can(...GERE)?`<h2>Nouvelle dépense</h2><label>Catégorie</label><select id="ec">${CATS.map(c=>`<option>${c}</option>`).join('')}</select><label>Libellé</label><input id="el"><label>Montant (F)</label><input id="em2" type="number" inputmode="numeric"><label>Référence du justificatif (facture, reçu)</label><input id="ej"><label>ou photo du justificatif</label><input id="ep" type="file" accept="image/*"><label>Payée sur une caisse ?</label><select id="ek"><option value="">Non</option>${caisses.map(u=>`<option value="${u.id}">Caisse de ${esc(u.nom)}</option>`).join('')}</select><div class="act">${btn('expense','','Enregistrer',1)}</div>`:''}
+  ${periodBar()}<h2>Dépenses · ${F(sum(D.exp.filter(e=>!e.annule),e=>e.montant))}</h2>${D.exp.map(e=>row(`${esc(e.libelle)} · ${F(e.montant)}`,`${esc(e.cat)} · ${H(e.t)} · ${esc(e.par)} · ${esc(e.justif||'')}${e.annule?' · ANNULÉE':''}`,(e.photo?btn('photo',e.id,'📎'):'')+(!e.annule&&can(...GERE)?btn('askdep',e.id,'Annuler'):''))).join('')||vide()}`},
+ menu(){const w=can(...GERE);return searchBox()+(w?`<div class="act">${btn('edit','','+ Nouvel article',1)}</div>`:'')+catBar()+filtered().map(x=>row(esc(x.nom),x.v.map((v,i)=>{const c=cout(x)[i];return (v.n?esc(v.n)+' : ':'')+F(v.p)+(c?` (coût ${F(c)}, marge ${F(v.p-c)})`:'')}).join(' | ')+(x.off?' · indisponible':''),w?btn('edit',x.id,'Modifier'):'')).join('')},
+ equipe(){return `${periodBar()}<h2>Employés</h2>${D.users.map(u=>row(esc(u.nom),`${ROLES[u.role]}${u.poste?' · '+esc(u.poste):''}${u.horaire?' · '+esc(u.horaire):''}<br>${esc(u.email)}`,u.id!==me.id&&can(...GERE)?btn('user',u.id,'Accès'):'')).join('')}
+  <h2>Présences</h2>${D.pres.map(p=>row(esc(p.par),`Arrivée ${H(p.arrivee)} · ${p.depart?'départ '+H(p.depart):'en service'}`)).join('')||vide()}
+  ${can(...GERE)?'<h2>Logo</h2><input id="lf" type="file" accept="image/*">':''}`},
+ journal(){const O={menu:'Menu',stock:'Stock',profiles:'Compte',expenses:'Dépense',commandes:'Commande'},A_={INSERT:'création',UPDATE:'modification',DELETE:'suppression'};
+  const clair=(k,v)=>k==='data'?`${v?.nom} : ${(v?.v||[]).map(x=>x.p+' F').join(' / ')}${v?.off?' (indisponible)':''}`:JSON.stringify(v)?.slice(0,80);
+  const diff=(a,b)=>Object.keys({...a,...b}).filter(k=>k!=='lines').filter(k=>a&&b&&JSON.stringify(a[k])!==JSON.stringify(b[k])).map(k=>`${k==='data'?'Article':k} : ${clair(k,a[k])} → ${clair(k,b[k])}`);
+  return `<h2>Journal des opérations</h2>${D.audit.map(j=>row(`${O[j.objet]||j.objet} · ${A_[j.op]} ${esc(j.nouveau?.nom||j.nouveau?.data?.nom||j.nouveau?.libelle||(j.nouveau?.num?N(j.nouveau.num):''))}`,`${H(j.t)} · ${esc(j.par)}<br>${diff(j.ancien,j.nouveau).map(esc).join('<br>')}`)).join('')||vide()}`}
+};
 
 /* ---------- commande ---------- */
+const drinkName=id=>items().find(x=>x.v.length===1&&x.v[0].c&&Object.keys(x.v[0].c).length===1&&x.v[0].c[id]===1)?.nom||id;
 function step(){const{x,i,c}=pick,v=x.v[i];
  if(x.choix&&c===undefined)return open_(`<h2>${esc(x.choix.t)}</h2>${x.choix.o.map(id=>`<div class="act">${btn('choice',id,esc(drinkName(id)))}</div>`).join('')}<div class="act">${btn('close','','Annuler')}</div>`);
  if(!v.p&&!pick.prix)return open_(`<h2>${esc(x.nom)}</h2><label>Prix de vente (F)</label><input id="pv" type="number" inputmode="numeric"><div class="act">${btn('close','','Annuler')}${btn('price','','Ajouter',1)}</div>`);
  const l={item:x.id,v:i,choix:c,prix:pick.prix,n:1,p:v.p||pick.prix,r:x.r,nom:x.nom+(v.n?' ('+v.n+')':'')+(c?' + '+drinkName(c):'')};
- const same=cart.find(o=>o.nom===l.nom&&o.p===l.p);if(same)same.n++;else cart.push(l);saleId=null;close_();render()}
-// les vendeurs n'ont pas accès au stock : le nom de la boisson vient de la carte
-const drinkName=id=>items().find(x=>x.v.length===1&&x.v[0].c&&Object.keys(x.v[0].c).length===1&&x.v[0].c[id]===1)?.nom||id;
+ const same=cart.find(o=>o.nom===l.nom&&o.p===l.p);if(same)same.n++;else cart.push(l);lot=null;close_();render()}
 const byRay=(lines,fn)=>['Cuisine','Boissons'].map(k=>{const h=lines.map((l,i)=>(l.r||'Cuisine')===k?fn(l,i):'').join('');return h?`<h2>${k}</h2>${h}`:''}).join('');
 function showCart(){if(!cart.length){close_();return render()}
- open_(`<h2>Commande ${N(heldNum)}</h2>${heldNum?'<div class="note">Ticket déjà imprimé, en attente de paiement. Seul l’administrateur peut retirer un article.</div>':''}${byRay(cart,(l,i)=>`<div class="row"><div>${esc(l.nom)}<div class="mu">${F(l.p*l.n)}</div></div>${btn('less',i,'−')}<b>${l.n}</b>${btn('more',i,'+')}</div>`)}
- <h2>Total : ${F(total())}</h2><label>Table / client</label><input id="tb" value="${esc(table)}" placeholder="Table 4"><label>Paiement</label><select id="pay">${[...PAYS,...(is('admin')?['Offert']:[])].map(p=>`<option>${p}</option>`).join('')}</select>
- <label>Montant reçu (espèces, facultatif)</label><input id="rc" type="number" inputmode="numeric">
- <div class="act">${btn('bill','','🖨️ Ticket à payer plus tard')}</div><div class="act">${btn('hold','','⏳ En attente')}${btn('clear','',heldNum?'Retirer de l’écran':'Vider')}${btn('close','','Fermer')}</div><div class="act">${btn('pay','','✅ Encaisser',1)}</div>`)}
+ open_(`<h2>${cmd?'Ajout à '+N(cmd.num):'Nouvelle commande'}</h2>${byRay(cart,(l,i)=>`<div class="row"><div>${esc(l.nom)}<div class="mu">${F(l.p*l.n)}</div></div>${btn('less',i,'−')}<b>${l.n}</b>${btn('more',i,'+')}</div>`)}
+ <h2>Total : ${F(total())}</h2><label>Table / client</label><input id="tb" value="${esc(cmd?.tbl||table)}" ${cmd?'disabled':''} placeholder="Table 4">
+ <div class="act">${btn('clear','','Vider')}${btn('close','','Fermer')}</div><div class="act">${btn('send','','📨 Envoyer en préparation',1)}${can('caissier',...GERE)?btn('sendpay','','💰 Encaisser maintenant'):''}</div>`)}
+async function envoyer(){table=$('#tb').value.trim()||'Client';const id=cmd?.id||(pick.cid=pick.cid||crypto.randomUUID());lot=lot||crypto.randomUUID();
+ const c=un(await rpc('commander',{p_id:id,p_lot:lot,p_table:table,p_lines:cart.map(({item,v,choix,prix,n})=>({item,v,choix,prix,n}))}));cart=[];table='';cmd=null;lot=null;pick=null;return c}
+function payForm(id){const c=D.open.find(x=>x.id===id)||pick?.c;open_(`<h2>Encaisser ${N(c.num)}</h2><p>${esc(c.tbl)} · <b>${F(c.total)}</b></p><label>Paiement</label><select id="pay">${[...PAYS,...(can(...GERE)?['Offert']:[])].map(p=>`<option>${p}</option>`).join('')}</select><label>Montant reçu (espèces, facultatif)</label><input id="rc" type="number" inputmode="numeric"><div class="act">${btn('close','','Plus tard')}${btn('pay',c.id,'✅ Valider le paiement',1)}</div>`)}
 
 /* ---------- tickets ---------- */
 const L=(a,b)=>`<div class="l"><span>${a}</span><span>${b}</span></div>`;
 const head=t=>`<div class="c"><img src="${ticketLogo()}" alt=""><br><b>KETTLEHOUSE</b><br>Ouaga 2000 - vers Salitas<br>+226 77 34 33 88<br><b>${t}</b></div><hr>`;
 let tk='';
 function ticket(body,extra=''){tk=`<div class="tk">${body}</div>`;open_(tk+`<div class="act">${extra}${btn('close','','Fermer')}${btn('print','','🖨️ Imprimer',1)}</div>`)}
-function billTicket(h){const d=h.data;ticket(head('ADDITION À PAYER')+L(H(d.t),esc(d.table))+L(N(h.num),esc(d.par))+'<hr>'+d.lines.map(l=>L(l.n+' x '+esc(l.nom),F(l.n*l.p))).join('')+'<hr><b>'+L('TOTAL À PAYER',F(somme(d.lines)))+'</b><div class="c"><b>*** NON PAYÉ ***</b></div>',btn('resume',h.id,'✅ Encaisser'))}
-function saleTicket(s,recu){ticket(head('TICKET DE CAISSE')+L(H(s.t),esc(s.tbl||''))+L(N(s.num),esc(s.par))+'<hr>'+s.lines.map(l=>L(l.n+' x '+esc(l.nom),F(l.n*l.p))).join('')+'<hr><b>'+L('TOTAL',F(s.total))+'</b>'+L('Paiement',esc(s.pay))+(recu>0?L('Reçu',F(recu))+L('Monnaie',F(recu-s.total)):'')+(s.annule?'<div class="c"><b>*** ANNULÉE ***</b></div>':'')+'<hr><div class="c">Merci et à bientôt !</div>',is('admin')&&!s.annule?btn('askcancel',s.id,'Annuler la vente'):'')}
-function summary(ventes){const v=ventes.filter(s=>!s.annule),pay={},art={},ray={};v.forEach(s=>{pay[s.pay]=(pay[s.pay]||0)+ +s.total;if(s.pay!=='Offert')s.lines.forEach(l=>ray[l.r]=(ray[l.r]||0)+l.n*l.p);s.lines.forEach(l=>{const a=art[l.nom]||(art[l.nom]={n:0,m:0,r:l.r});a.n+=l.n;a.m+=l.n*l.p})});
- const ca=v.reduce((a,s)=>a+ +s.total,0);return{ca,html:L('Nombre de tickets',v.length)+L('Annulés',ventes.length-v.length)+'<b>'+L('TOTAL VENTES',F(ca))+'</b><hr>'+Object.entries(pay).map(([k,m])=>L(esc(k),F(m))).join('')+'<hr>'+Object.entries(ray).map(([k,m])=>L(esc(k),F(m))).join('')+['Cuisine','Boissons'].map(k=>{const r=Object.entries(art).filter(([,a])=>a.r===k);return r.length?`<hr><b>${k.toUpperCase()}</b>`+r.map(([n,a])=>L(a.n+' x '+esc(n),F(a.m))).join(''):''}).join('')}}
-const impayes=l=>'<hr><b>TICKETS NON PAYÉS</b>'+(l.map(x=>L(N(x.num)+' '+esc(x.table),F(x.total))).join('')||'<div>Aucun</div>');
-const enAttente=()=>D.held.filter(h=>h.num).sort((a,b)=>a.num-b.num);
-const depenses=(d)=>'<hr><b>DÉPENSES</b>'+(d.map(x=>L(esc(x.libelle),F(x.montant))).join('')||'<div>Aucune</div>')+'<b>'+L('TOTAL DÉPENSES',F(d.reduce((a,x)=>a+ +x.montant,0)))+'</b>';
-function closureTicket(c){const d=c.data;ticket(head('ARRÊT DE CAISSE N° '+c.id)+L(H(c.t),esc(c.par))+'<hr>'+summary(d.ventes).html+depenses(d.depenses)+impayes(d.impayes||[])+'<hr>'+L('Fond de caisse',F(d.fond))+L('Espèces attendues',F(d.attendu))+L('Espèces comptées',F(d.compte))+'<b>'+L('ÉCART',F(d.ecart))+'</b><br><br>Signature vendeur :<br><br>Signature responsable :<br><br>')}
-function nightTicket(){const s=summary(D.sales),r=recap(),d=D.exp.filter(x=>!x.annule);ticket(head('RÉCAP SOIRÉE '+date.split('-').reverse().join('/'))+s.html+depenses(d)+impayes(enAttente().map(h=>({num:h.num,table:h.data.table,total:somme(h.data.lines)})))+'<hr><b>ACHATS DE STOCK</b>'+(D.achats.map(m=>L(esc(m.nom),F(m.cout))).join('')||'<div>Aucun</div>')+'<hr>'+L('Recettes',F(r.ca))+L('- Dépenses caisse',F(r.dep))+L('- Achats stock',F(r.ach))+'<b>'+L('SOLDE',F(r.ca-r.dep-r.ach))+'</b><hr>'+(D.closday.map(c=>L('Écart '+esc(c.par),F(c.data.ecart))).join('')||'<div>Aucun arrêt de caisse</div>'))}
+function billTicket(c,recu){const paid=c.statut==='payee';ticket(head(paid?'TICKET DE CAISSE':'ADDITION À PAYER')+L(H(c.paye_t||c.t),esc(c.tbl))+L(N(c.num),esc(c.par))+'<hr>'+c.lines.map(l=>L(l.n+' x '+esc(l.nom),F(l.n*l.p))).join('')+'<hr><b>'+L(paid?'TOTAL':'TOTAL À PAYER',F(c.total))+'</b>'+(paid?L('Paiement',esc(c.pay))+L('Caissier',esc(c.caissier)):'')+(recu>0?L('Reçu',F(recu))+L('Monnaie',F(recu-c.total)):'')+`<div class="c"><b>${c.statut==='annulee'?'*** ANNULÉ ***':paid?'Merci et à bientôt !':'*** NON PAYÉ ***'}</b></div>`,
+ (!paid&&c.statut==='ouverte'&&can('caissier',...GERE)?btn('payform',c.id,'✅ Encaisser'):'')+(c.statut==='payee'&&can(...GERE)?btn('askcancel',c.id,'Annuler la vente'):''))}
+function summary(ventes){const v=ventes.filter(s=>s.statut==='payee'),pay={},art={};v.forEach(s=>{pay[s.pay]=(pay[s.pay]||0)+ +s.total;s.lines.forEach(l=>{const a=art[l.nom]||(art[l.nom]={n:0,m:0,r:l.r});a.n+=l.n;a.m+=l.n*l.p})});
+ return L('Tickets payés',v.length)+L('Annulés',ventes.length-v.length)+'<b>'+L('TOTAL VENTES',F(sum(v,s=>s.total)))+'</b><hr>'+Object.entries(pay).map(([k,m])=>L(esc(k),F(m))).join('')+['Cuisine','Boissons'].map(k=>{const r=Object.entries(art).filter(([,a])=>a.r===k);return r.length?`<hr><b>${k.toUpperCase()}</b>`+r.map(([n,a])=>L(a.n+' x '+esc(n),F(a.m))).join(''):''}).join('')}
+const depenses=d=>'<hr><b>DÉPENSES</b>'+(d.map(x=>L(esc(x.libelle),F(x.montant))).join('')||'<div>Aucune</div>')+'<b>'+L('TOTAL DÉPENSES',F(sum(d,x=>x.montant)))+'</b>';
+function closureTicket(c){const d=c.data;ticket(head('CLÔTURE DE CAISSE N° '+c.id)+L(H(c.t),esc(c.par))+'<hr>'+summary(d.ventes)+depenses(d.depenses)+'<hr><b>TICKETS NON PAYÉS</b>'+(d.impayes.map(x=>L(N(x.num)+' '+esc(x.table),F(x.total))).join('')||'<div>Aucun</div>')+'<hr>'+L('Fond de caisse',F(d.fond))+L('Espèces attendues',F(d.attendu))+L('Espèces comptées',F(d.compte))+'<b>'+L('ÉCART',F(d.ecart))+'</b><br><br>Signature caissier :<br><br>Signature gestionnaire :<br><br>')}
+function recapTicket(){const s=stats(),d=D.exp.filter(x=>!x.annule),fr=x=>x.split('-').reverse().join('/');ticket(head('RÉCAP '+(period>1?fr(depuis())+' - ':'')+fr(date))+summary([...D.sales,...D.annul])+depenses(d)+'<hr>'+L('Recettes',F(s.ca))+L('Marge brute estimée',F(s.marge))+L('Achats de stock',F(s.ach))+L('Pertes et sorties',F(s.pertes))+'<b>'+L('BÉNÉFICE ESTIMÉ',F(s.benef))+'</b><hr>'+(D.closday.map(c=>L('Écart '+esc(c.par),F(c.data.ecart))).join('')||'<div>Aucune clôture</div>'))}
 
 /* ---------- formulaires ---------- */
-function editForm(){open_(`<h2>${ed.id?'Modifier':'Nouvel article'}</h2><label>Nom</label><input id="en" value="${esc(ed.nom)}"><label>Rayon</label><select id="er"><option>Cuisine</option><option ${ed.r==='Boissons'?'selected':''}>Boissons</option></select><label>Catégorie</label><input id="ec" value="${esc(ed.cat)}">
+function editForm(){open_(`<h2>${ed.id?'Modifier':'Nouvel article'}</h2><label>Nom</label><input id="en" value="${esc(ed.nom)}"><label>Rayon</label><select id="er"><option>Cuisine</option><option ${ed.r==='Boissons'?'selected':''}>Boissons</option></select><label>Catégorie</label><input id="eca" value="${esc(ed.cat)}">
  ${ed.v.map((v,i)=>`<label>Format (facultatif)</label><input class="vn" value="${esc(v.n)}"><label>Prix (F)</label><input class="vp" type="number" value="${v.p}">
- <label>Stock consommé à chaque vente</label>${Object.entries(v.c||{}).map(([k,n])=>`<div class="row"><div>${esc(D.stock.find(s=>s.id===k)?.nom||k)} × ${Q(n)}</div>${btn('rmc',i+'|'+k,'Retirer')}</div>`).join('')}
- <select class="cs" data-i="${i}"><option value="">+ Lier un article…</option>${D.stock.map(s=>`<option value="${esc(s.id)}">${esc(s.nom)} (${esc(s.unit)})</option>`).join('')}</select><input class="cq" data-i="${i}" type="number" step="any" value="1">${btn('addc',i,'Ajouter ce lien')}`).join('<hr>')}
+ <label>Fiche technique : consommé à chaque vente</label>${Object.entries(v.c||{}).map(([k,n])=>`<div class="row"><div>${esc(D.stock.find(s=>s.id===k)?.nom||k)} × ${Q(n)}</div>${btn('rmc',i+'|'+k,'Retirer')}</div>`).join('')}
+ <select class="cs" data-i="${i}"><option value="">+ Ingrédient ou boisson…</option>${D.stock.map(s=>`<option value="${esc(s.id)}">${esc(s.nom)} (${esc(s.unit)})</option>`).join('')}</select><input class="cq" data-i="${i}" type="number" step="any" value="1">${btn('addc',i,'Ajouter à la fiche')}`).join('<hr>')}
  <label>Disponibilité</label><select id="eo"><option value="">Disponible</option><option value="1" ${ed.off?'selected':''}>Indisponible</option></select><div class="act">${btn('close','','Annuler')}${btn('saveitem','','Enregistrer',1)}</div>`)}
-function readEd(){ed.nom=$('#en').value.trim();ed.r=$('#er').value;ed.cat=$('#ec').value.trim()||'Divers';ed.off=!!$('#eo').value;const n=dlg.querySelectorAll('.vn'),p=dlg.querySelectorAll('.vp');ed.v.forEach((v,i)=>{v.n=n[i].value.trim();v.p=Math.max(0,+p[i].value||0)})}
-function loadLogo(f){const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{const k=Math.min(1,256/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);run(async()=>{ok_(await sb.from('config').upsert({id:'main',data:{logo:c.toDataURL('image/png')}}));await refresh();say('Logo enregistré.')})};i.src=r.result};r.readAsDataURL(f)}
+function readEd(){ed.nom=$('#en').value.trim();ed.r=$('#er').value;ed.cat=$('#eca').value.trim()||'Divers';ed.off=!!$('#eo').value;const n=dlg.querySelectorAll('.vn'),p=dlg.querySelectorAll('.vp');ed.v.forEach((v,i)=>{v.n=n[i].value.trim();v.p=Math.max(0,+p[i].value||0)})}
+function image(f,max,type){return new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{const k=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL(type,.6))};i.onerror=()=>ko(new Error('Image illisible'));i.src=r.result};r.readAsDataURL(f)})}
+function download(name,data){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=name;a.click()}
+const confirm_=(t,a,v)=>open_(`<p>${t}</p><div class="act">${btn('close','','Non')}${btn(a,v,'Oui',1)}</div>`);
+const done=async(fn,msg)=>run(async()=>{await fn();close_();await refresh();if(msg)say(msg)});
 
 /* ---------- actions ---------- */
-const rpc=async(f,a)=>ok_(await sb.rpc(f,a));
 const A={
- eye:()=>{const i=$('#pw'),v=i.type==='password',b=document.querySelector('[data-a=eye]');i.type=v?'text':'password';b.textContent=v?'🙈 Masquer':'👁 Afficher';b.setAttribute('aria-pressed',v)},
- install:async()=>{if(invite){invite.prompt();await invite.userChoice;invite=null;return}say(/iPhone|iPad/.test(navigator.userAgent)?'Sur iPhone : ouvrez cette page dans Safari, touchez Partager, puis « Sur l’écran d’accueil ».':'Ouvrez le menu ⋮ du navigateur, puis « Installer l’application » ou « Ajouter à l’écran d’accueil ».')},
  close:close_,print:()=>{$('#print').innerHTML=tk;window.print()},
+ eye:()=>{const i=$('#pw'),v=i.type==='password',b=document.querySelector('[data-a=eye]');i.type=v?'text':'password';b.textContent=v?'🙈 Masquer':'👁 Afficher'},
+ install:async()=>{if(invite){invite.prompt();await invite.userChoice;invite=null;return}say(/iPhone|iPad/.test(navigator.userAgent)?'Sur iPhone : ouvrez cette page dans Safari, touchez Partager, puis « Sur l’écran d’accueil ».':'Ouvrez le menu ⋮ du navigateur, puis « Installer l’application ».')},
  signin:()=>run(async()=>{const r=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});if(r.error)return say('E-mail ou mot de passe incorrect.');await enter(r.data.user)}),
  reload:()=>location.reload(),mode:v=>{signup=v==='new';login()},
- signup:()=>{const nom=$('#nm').value.trim(),email=$('#em').value.trim(),password=$('#pw').value;if(!nom||!email||password.length<8)return say('Saisissez votre nom, votre e-mail et un mot de passe d’au moins 8 caractères.');run(async()=>{const r=await sb.auth.signUp({email,password,options:{data:{nom}}});if(r.error)return say(/not allowed|disabled/i.test(r.error.message)?'Les inscriptions sont fermées. Contactez l’administrateur.':/registered/i.test(r.error.message)?'Cette adresse a déjà un compte.':r.error.message);signup=false;if(r.data.session)await enter(r.data.user);else{login();say('Compte créé. Confirmez votre adresse depuis l’e-mail reçu, puis connectez-vous.')}})},
+ signup:()=>{const nom=$('#nm').value.trim(),email=$('#em').value.trim(),password=$('#pw').value;if(!nom||!email||password.length<8)return say('Saisissez votre nom, votre e-mail et un mot de passe d’au moins 8 caractères.');run(async()=>{const r=await sb.auth.signUp({email,password,options:{data:{nom}}});if(r.error)return say(/not allowed|disabled/i.test(r.error.message)?'Les inscriptions sont fermées. Contactez le gestionnaire.':/registered/i.test(r.error.message)?'Cette adresse a déjà un compte.':r.error.message);signup=false;if(r.data.session)await enter(r.data.user);else{login();say('Compte créé. Confirmez votre adresse depuis l’e-mail reçu, puis connectez-vous.')}})},
  logout:async()=>{await sb.auth.signOut();location.reload()},
- tab:v=>{tab=v;search='';cat='Tout';render();run(refresh)},rayon:v=>{rayon=v;cat='Tout';search='';render()},cat:v=>{cat=v;render()},cart:showCart,
- add:v=>{const x=items().find(m=>m.id===v);pick={x,i:0};if(x.v.length>1)open_(`<h2>${esc(x.nom)}</h2>${x.v.map((o,i)=>`<div class="act">${btn('variant',i,esc(o.n)+' · '+F(o.p))}</div>`).join('')}<div class="act">${btn('close','','Annuler')}</div>`);else step()},
+ clock:()=>run(async()=>{const m=un(await rpc('pointer'));await refresh();say(typeof m==='string'?m:m.pointer)}),
+ tab:v=>{tab=v;search='';cat='Tout';if(me.role==='barman')rayon='Boissons';render();run(refresh)},rayon:v=>{rayon=v;cat='Tout';search='';render()},cat:v=>{cat=v;render()},period:v=>{period=+v;run(refresh)},cart:showCart,
+ add:v=>{const x=items().find(m=>m.id===v);pick={x,i:0,cid:pick?.cid};if(x.v.length>1)open_(`<h2>${esc(x.nom)}</h2>${x.v.map((o,i)=>`<div class="act">${btn('variant',i,esc(o.n)+' · '+F(o.p))}</div>`).join('')}<div class="act">${btn('close','','Annuler')}</div>`);else step()},
  variant:v=>{pick.i=+v;step()},choice:v=>{pick.c=v;step()},price:()=>{const p=+$('#pv').value;if(p>0){pick.prix=p;step()}},
- more:v=>{table=$('#tb').value;cart[v].n++;saleId=null;showCart();render()},less:v=>{table=$('#tb').value;if(--cart[v].n<1)cart.splice(v,1);saleId=null;showCart();render()},
- clear:()=>{cart=[];table='';heldId=heldNum=saleId=null;close_();render()},
- hold:()=>{table=$('#tb').value.trim()||'Client';run(async()=>{if(heldNum)await rpc('emettre',{p_id:heldId,p_table:table,p_lines:cart});else ok_(await sb.from('held').upsert({id:heldId||crypto.randomUUID(),data:{table,lines:cart}}));cart=[];table='';heldId=heldNum=null;close_();await refresh()})},
- bill:()=>{table=$('#tb').value.trim()||'Client';run(async()=>{heldId=heldId||crypto.randomUUID();let h=await rpc('emettre',{p_id:heldId,p_table:table,p_lines:cart});h=Array.isArray(h)?h[0]:h;cart=[];table='';heldId=heldNum=saleId=null;billTicket(h);await refresh()})},
- resume:v=>{if(cart.length&&heldId!==v)return say('Encaissez ou mettez d’abord la commande actuelle en attente.');const h=D.held.find(x=>x.id===v);cart=structuredClone(h.data.lines);table=h.data.table;heldId=v;heldNum=h.num;saleId=null;render();showCart()},
- pay:()=>{table=$('#tb').value.trim();const pay=$('#pay').value,recu=+$('#rc').value;run(async()=>{saleId=saleId||crypto.randomUUID();let s=await rpc('encaisser',{p_id:saleId,p_lines:cart.map(({item,v,choix,prix,n})=>({item,v,choix,prix,n})),p_table:table,p_pay:pay,p_held:heldId});s=Array.isArray(s)?s[0]:s;cart=[];table='';heldId=heldNum=saleId=null;saleTicket(s,pay==='Espèces'?recu:0);await refresh()})},
- askbill:v=>open_(`<p>Annuler ce ticket non payé ?</p><div class="act">${btn('close','','Non')}${btn('delbill',v,'Oui, annuler',1)}</div>`),
- delbill:v=>run(async()=>{await rpc('annuler_addition',{p_id:v});close_();await refresh()}),
- reprint:v=>billTicket(D.held.find(x=>x.id===v)),
- sale:v=>saleTicket([...(D.sales||[]),...D.mine].find(s=>s.id===v)),
- askcancel:v=>open_(`<p>Annuler cette vente et remettre les articles en stock ?</p><div class="act">${btn('close','','Non')}${btn('cancel',v,'Oui, annuler',1)}</div>`),
- cancel:v=>run(async()=>{await rpc('annuler_vente',{p_id:v});close_();await refresh()}),
- expense:()=>{const l=$('#dl').value.trim(),m=+$('#dm').value;if(!l||!(m>0))return say('Saisissez un libellé et un montant.');run(async()=>{await rpc('depense',{p_libelle:l,p_montant:m});await refresh();say('Dépense enregistrée.')})},
- askdep:v=>open_(`<p>Annuler cette dépense ?</p><div class="act">${btn('close','','Non')}${btn('deldep',v,'Oui',1)}</div>`),
- deldep:v=>run(async()=>{await rpc('annuler_depense',{p_id:+v});close_();await refresh()}),
- closeform:()=>{if(D.held.length)warn('Attention : des commandes sont encore en attente.');open_(`<h2>Arrêt de caisse</h2><p class="mu">Comptez l’argent avant de valider. L’opération est définitive.</p><label>Fond de caisse au départ (F)</label><input id="fo" type="number" inputmode="numeric" value="0"><label>Espèces comptées (F)</label><input id="co" type="number" inputmode="numeric"><div class="act">${btn('close','','Annuler')}${btn('doclose','','Valider',1)}</div>`)},
- doclose:()=>{if($('#co').value==='')return;const f=+$('#fo').value,c=+$('#co').value;run(async()=>{let r=await rpc('cloturer',{p_fond:f,p_compte:c});r=Array.isArray(r)?r[0]:r;closureTicket(r);await refresh()})},
- closure:v=>closureTicket([...(D.closday||[]),...D.clos].find(c=>String(c.id)===v)),
- nightrecap:nightTicket,
- stk:v=>{const s=D.stock.find(x=>x.id===v);open_(`<h2>${esc(s.nom)}</h2><p>En stock : <b>${Q(s.q)} ${esc(s.unit)}</b></p><label>Opération</label><select id="op"><option value="in">Réception (ajouter)</option><option value="out">Perte / sortie</option></select><label>Quantité</label><input id="qt" type="number" step="any" min="0"><label>Coût d’achat total (F)</label><input id="co" type="number"><label>Seuil d’alerte</label><input id="se" type="number" step="any" value="${+s.seuil}"><div class="act">${btn('close','','Annuler')}${btn('savestk',v,'Enregistrer',1)}</div>`)},
- savestk:v=>{const q=$('#qt').value,o={p_id:v,p_op:$('#op').value,p_q:q===''?null:+q,p_cout:+$('#co').value||0,p_seuil:+$('#se').value||0};run(async()=>{await rpc('mouvement',o);close_();await refresh()})},
- saveinv:()=>run(async()=>{const e=Object.entries(counts).filter(([,v])=>v!=='');for(const[id,v]of e){await rpc('mouvement',{p_id:id,p_op:'set',p_q:+v});delete counts[id]}await refresh();say(e.length+' article(s) inventorié(s).')}),
+ more:v=>{table=$('#tb').value;cart[v].n++;lot=null;showCart();render()},less:v=>{table=$('#tb').value;if(--cart[v].n<1)cart.splice(v,1);lot=null;showCart();render()},
+ clear:()=>{cart=[];table='';lot=null;close_();render()},
+ newcmd:()=>{cmd=null;cart=[];lot=null;render()},open:v=>{cmd=D.open.find(c=>c.id===v);lot=null;render()},
+ send:()=>run(async()=>{pick=pick||{};const c=await envoyer();billTicket(c);await refresh()}),
+ sendpay:()=>run(async()=>{pick=pick||{};const c=await envoyer();await refresh();pick={c};payForm(c.id)}),
+ payform:v=>payForm(v),
+ pay:v=>{const p=$('#pay').value,recu=+$('#rc').value;run(async()=>{const c=un(await rpc('payer',{p_id:v,p_pay:p}));cmd=null;billTicket(c,p==='Espèces'?recu:0);await refresh()})},
+ ticket:v=>billTicket([...(D.open||[]),...(D.mine||[]),...(D.sales||[]),...(D.annul||[])].find(c=>c.id===v)),
+ serve:v=>{const[id,r]=v.split('|');done(()=>rpc('servir',{p_id:id,p_rayon:r}))},
+ askcancel:v=>open_(`<h2>Annuler ce ticket</h2><label>Motif (obligatoire)</label><input id="mo"><p class="mu">Ce qui a déjà été servi reste sorti du stock.</p><div class="act">${btn('close','','Non')}${btn('cancel',v,'Annuler le ticket',1)}</div>`),
+ cancel:v=>{const m=$('#mo').value;done(async()=>{await rpc('annuler',{p_id:v,p_motif:m});cmd=null})},
+ yes:v=>done(()=>rpc('decider',{p_id:+v,p_ok:true})),no:v=>confirm_('Refuser et rétablir la situation d’avant ?','dono',v),dono:v=>done(()=>rpc('decider',{p_id:+v,p_ok:false})),
+ dok:v=>done(()=>rpc('traiter',{p_id:+v,p_ok:true})),dno:v=>done(()=>rpc('traiter',{p_id:+v,p_ok:false})),
+ declform:v=>{const s=D.dispo.find(x=>x.id===v);open_(`<h2>${esc(s.nom)}</h2><label>Déclaration</label><select id="dt"><option>Consommation</option><option>Perte</option><option>Comptage</option></select><label>Quantité (${esc(s.unit)})</label><input id="dq" type="number" step="any" min="0"><label>Précision</label><input id="dmo"><div class="act">${btn('close','','Annuler')}${btn('declare',v,'Envoyer',1)}</div>`)},
+ declare:v=>{const q=$('#dq').value;if(q==='')return;const o={p_id:v,p_type:$('#dt').value,p_q:+q,p_motif:$('#dmo').value};done(()=>rpc('declarer',o),'Déclaration envoyée au responsable du stock.')},
+ stk:v=>{const s=D.stock.find(x=>x.id===v);open_(`<h2>${esc(s.nom)}</h2><p>En stock : <b>${Q(s.q)} ${esc(s.unit)}</b></p><label>Opération</label><select id="op"><option value="in">Entrée (réception)</option><option value="out">Sortie</option></select><label>Quantité</label><input id="qt" type="number" step="any" min="0"><label>Motif de la sortie</label><select id="mt"><option>Perte / casse</option><option>Consommation</option><option>Transfert</option><option>Périmé</option></select><label>Coût d’achat total de l’entrée (F)</label><input id="co" type="number"><label>Coût unitaire (F)</label><input id="cu" type="number" step="any" value="${+s.cu}"><label>Seuil d’alerte</label><input id="se" type="number" step="any" value="${+s.seuil}"><div class="act">${btn('close','','Annuler')}${btn('savestk',v,'Enregistrer',1)}</div>`)},
+ savestk:v=>{const q=$('#qt').value,op=$('#op').value,s=D.stock.find(x=>x.id===v),cu=+$('#cu').value,o={p_id:v,p_op:op,p_q:q===''?null:+q,p_motif:op==='out'?$('#mt').value:null,p_cout:+$('#co').value||0,p_seuil:+$('#se').value||0,p_cu:cu===+s.cu?null:cu};done(()=>rpc('mouvement',o))},
+ inv:()=>open_(`<h2>Inventaire ${rayon}</h2><p class="mu">Remplissez seulement ce que vous avez compté.</p>${D.stock.filter(s=>(s.grp==='Cuisine'?'Cuisine':'Boissons')===rayon).map(s=>`<div class="row"><div>${esc(s.nom)}<div class="mu">Théorique : ${Q(s.q)} ${esc(s.unit)}</div></div><input class="ct" data-i="${esc(s.id)}" type="number" step="any" min="0"></div>`).join('')}<div class="act">${btn('close','','Fermer')}${btn('saveinv','','Valider',1)}</div>`),
+ saveinv:()=>{const e=[...dlg.querySelectorAll('.ct')].filter(i=>i.value!=='');done(async()=>{for(const i of e)await rpc('mouvement',{p_id:i.dataset.i,p_op:'set',p_q:+i.value})},e.length+' article(s) inventorié(s).')},
  newstock:()=>open_(`<h2>Nouvel article</h2><label>Nom</label><input id="nn"><label>Unité</label><select id="nu"><option>pièce</option><option>kg</option><option>litre</option><option>bouteille</option><option>portion</option><option>casier</option></select><label>Rayon</label><select id="ng"><option>Cuisine</option><option>Boissons</option></select><div class="act">${btn('close','','Annuler')}${btn('savenew','','Créer',1)}</div>`),
- savenew:()=>{const nom=$('#nn').value.trim();if(!nom)return;const o={id:crypto.randomUUID(),nom,unit:$('#nu').value,grp:$('#ng').value};run(async()=>{ok_(await sb.from('stock').insert(o));rayon=o.grp;close_();await refresh()})},
- user:v=>{const u=D.users.find(x=>x.id===v);open_(`<h2>${esc(u.email)}</h2><label>Nom affiché</label><input id="un" value="${esc(u.nom)}"><label>Accès</label><select id="ur">${[['aucun','Bloqué'],['vendeur','Vendeur'],['manager','Manager'],['admin','Administrateur']].map(([k,t])=>`<option value="${k}" ${u.role===k?'selected':''}>${t}</option>`).join('')}</select><div class="act">${btn('close','','Annuler')}${btn('saveuser',v,'Enregistrer',1)}</div>`)},
- saveuser:v=>{const o={nom:$('#un').value.trim(),role:$('#ur').value};run(async()=>{ok_(await sb.from('profiles').update(o).eq('id',v));close_();await refresh()})},
+ savenew:()=>{const nom=$('#nn').value.trim();if(!nom)return;const o={id:crypto.randomUUID(),nom,unit:$('#nu').value,grp:$('#ng').value};done(async()=>{ok_(await sb.from('stock').insert(o));rayon=o.grp})},
+ expense:()=>run(async()=>{const l=$('#el').value.trim(),m=+$('#em2').value,f=$('#ep').files[0];if(!l||!(m>0))return say('Saisissez un libellé et un montant.');await rpc('depense',{p_cat:$('#ec').value,p_libelle:l,p_montant:m,p_justif:$('#ej').value.trim(),p_photo:f?await image(f,900,'image/jpeg'):null,p_caisse:$('#ek').value||null});document.activeElement.blur();await refresh();say('Dépense enregistrée.')}),
+ photo:v=>{const p=D.exp.find(e=>String(e.id)===v).photo;if(p.startsWith('data:image/'))open_(`<img src="${esc(p)}" alt="Justificatif" style="width:100%"><div class="act">${btn('close','','Fermer',1)}</div>`)},
+ askdep:v=>confirm_('Annuler cette dépense ?','deldep',v),deldep:v=>done(()=>rpc('annuler_depense',{p_id:+v})),
+ closeform:()=>open_(`<h2>Clôture de caisse</h2><p class="mu">Comptez l’argent avant de valider. L’opération est définitive.</p><label>Fond de caisse au départ (F)</label><input id="fo" type="number" value="0"><label>Espèces comptées (F)</label><input id="co" type="number"><div class="act">${btn('close','','Annuler')}${btn('doclose','','Valider',1)}</div>`),
+ doclose:()=>{if($('#co').value==='')return;const f=+$('#fo').value,c=+$('#co').value;run(async()=>{const r=un(await rpc('cloturer',{p_fond:f,p_compte:c}));closureTicket(r);await refresh()})},
+ closure:v=>closureTicket([...(D.closday||[]),...(D.clos||[])].find(c=>String(c.id)===v)),
+ recap:recapTicket,
+ user:v=>{const u=D.users.find(x=>x.id===v),ok=can('admin')?Object.keys(ROLES):['aucun','caissier','serveur','barman','cuisinier','magasinier'];if(!ok.includes(u.role))return say('Cet accès est réservé à l’administrateur.');
+  open_(`<h2>${esc(u.email)}</h2><label>Nom</label><input id="un" value="${esc(u.nom)}"><label>Accès</label><select id="ur">${ok.map(k=>`<option value="${k}" ${u.role===k?'selected':''}>${ROLES[k]}</option>`).join('')}</select><label>Poste</label><input id="up" value="${esc(u.poste||'')}"><label>Horaires</label><input id="uh" value="${esc(u.horaire||'')}" placeholder="Ex. 16 h - 3 h"><div class="act">${btn('close','','Annuler')}${btn('saveuser',v,'Enregistrer',1)}</div>`)},
+ saveuser:v=>{const o={p_id:v,p_nom:$('#un').value.trim(),p_role:$('#ur').value,p_poste:$('#up').value,p_horaire:$('#uh').value};done(()=>rpc('changer_acces',o))},
  edit:v=>{const x=items().find(m=>m.id===v);ed=x?structuredClone(x):{id:'',nom:'',cat:cat==='Tout'?'Divers':cat,r:rayon,v:[{n:'',p:0,c:{}}]};editForm()},
  addc:i=>{const k=dlg.querySelector(`.cs[data-i="${i}"]`).value,n=+dlg.querySelector(`.cq[data-i="${i}"]`).value;if(k&&n>0){readEd();(ed.v[i].c||(ed.v[i].c={}))[k]=n;editForm()}},
  rmc:v=>{const[i,k]=v.split('|');readEd();delete ed.v[i].c[k];editForm()},
- saveitem:()=>{readEd();if(!ed.nom)return;const{id,...data}=ed;run(async()=>{ok_(await sb.from('menu').upsert({id:id||crypto.randomUUID(),data}));close_();await refresh()})},
- csv:()=>{const q=s=>'"'+String(s??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';const rows=[['Ticket','Date','Vendeur','Table','Paiement','Article','Quantité','Prix','Montant','Annulée']];D.sales.forEach(s=>s.lines.forEach(l=>rows.push([N(s.num),H(s.t),s.par,s.tbl,s.pay,l.nom,l.n,l.p,s.pay==='Offert'?0:l.n*l.p,s.annule?'oui':''])));const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(';')).join('\n')]));a.download='ventes-'+date+'.csv';a.click()}
+ saveitem:()=>{readEd();if(!ed.nom)return;const{id,...data}=ed;done(async()=>{ok_(await sb.from('menu').upsert({id:id||crypto.randomUUID(),data}))})},
+ csv:()=>{const q=s=>'"'+String(s??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';const rows=[['Ticket','Date','Serveur','Caissier','Table','Paiement','Article','Quantité','Prix','Montant']];D.sales.forEach(s=>s.lines.forEach(l=>rows.push([N(s.num),H(s.paye_t),s.par,s.caissier,s.tbl,s.pay,l.nom,l.n,l.p,s.pay==='Offert'?0:l.n*l.p])));download('ventes-'+date+'.csv','\ufeff'+rows.map(r=>r.map(q).join(';')).join('\n'))},
+ backup:()=>run(async()=>{const o={};for(const t of['menu','stock','moves','commandes','expenses','closures','presences','profiles','declarations','validations','audit'])o[t]=await all(t,q=>q.order('id'));download('sauvegarde-kettlehouse-'+jour()+'.json',JSON.stringify(o))})
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&sb)A[b.dataset.a](b.dataset.v)});
-document.addEventListener('input',e=>{const t=e.target;if(t.id==='q'){search=t.value;render()}if(t.classList.contains('ct'))counts[t.dataset.i]=t.value});
-document.addEventListener('change',e=>{const t=e.target;if(t.id==='date'&&t.value){date=t.value;run(refresh)}if(t.id==='lf'&&t.files[0])loadLogo(t.files[0])});
+document.addEventListener('input',e=>{if(e.target.id==='q'){search=e.target.value;render()}});
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='date'&&t.value){date=t.value;t.blur();run(refresh)}if(t.id==='lf'&&t.files[0])run(async()=>{ok_(await sb.from('config').upsert({id:'main',data:{logo:await image(t.files[0],256,'image/png')}}));await refresh();say('Logo enregistré.')})});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='pw')A[signup?'signup':'signin']()});
 start();

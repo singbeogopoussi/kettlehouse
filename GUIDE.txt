@@ -1,50 +1,35 @@
-KETTLEHOUSE - MISE EN LIGNE (environ 20 minutes)
+KETTLEHOUSE - MISE EN PLACE
 
-1. BASE DE DONNÉES (supabase.com)
-   a. Créez un compte, puis "New project" (région Europe).
-   b. SQL Editor > collez TOUT supabase.sql > Run (sauf si déjà fait).
-      Puis, dans une nouvelle requête, collez TOUT mise-a-jour.sql > Run.
-   c. Authentication > Sign In / Providers : ACTIVEZ "Allow new users to sign up"
-      et désactivez "Confirm email". Un nouveau compte n'a aucun droit
-      tant que vous ne lui en donnez pas.
+1. BASE DE DONNÉES (supabase.com, votre projet)
+   SQL Editor > nouvelle requête > collez TOUT installation.sql > Run.
+   Cela remplace supabase.sql et mise-a-jour.sql (inutile de les exécuter).
+   Les anciennes données sont rangées à part, pas effacées ; les comptes sont conservés.
+   Authentication > Sign In / Providers : "Allow new users to sign up" ACTIVÉ,
+   "Confirm email" désactivé.
 
-2. UTILISATEURS
-   a. Authentication > Users > Add user > Create new user (cochez "Auto confirm user").
-      Une adresse par personne, avec un mot de passe solide.
-   b. Pour VOUS nommer administrateur, dans SQL Editor (avec votre adresse) :
+2. PREMIERS COMPTES (dans l'application, "Nouveau compte", puis dans SQL Editor)
+   update profiles set role='admin' where email='votre@adresse.com';
+   update profiles set role='proprietaire' where email='proprietaire@adresse.com';
+   Les autres accès se donnent dans l'application : Équipe > Accès.
 
-      update profiles set role='admin' where email='votre@adresse.com';
+3. VERCEL
+   vercel.com/drop > déposez le zip > Deploy (config.js est déjà rempli).
 
-   c. Les autres accès se donnent ensuite dans l'application : Suivi > Utilisateurs > Accès.
-      Un nouveau compte est bloqué tant que vous ne lui avez pas donné un accès.
+QUI FAIT QUOI
+   Propriétaire   consultation, rapports, approbation des prix, annulations et comptes
+   Admin général  tout
+   Gestionnaire   suivi, ventes, prix, annulations, stock, dépenses, équipe
+   Caissier       commandes, encaissement, clôture de caisse
+   Serveur        commandes et suivi de ses tables
+   Barman         commandes boissons, préparation bar, déclarations de sorties
+   Cuisinier      préparation cuisine, déclarations de consommation et pertes
+   Magasinier     entrées, sorties, inventaires, contrôle des déclarations
 
-3. CONNEXION DE L'APPLICATION
-   Project Settings > API : copiez l'adresse du projet (Project URL) et la clé
-   "anon" ou "publishable" dans config.js.
-   Ne mettez JAMAIS la clé "service_role" / "secret" dans l'application.
+LE CIRCUIT
+   Serveur envoie > Cuisine/Bar marque "Servi" (le stock est déduit)
+   > Caissier encaisse > Gestionnaire vérifie > Propriétaire consulte et approuve.
 
-4. VERCEL
-   vercel.com/drop > déposez le dossier ou le zip > Deploy.
-
-LES ACCÈS
-   Vendeur        : ventes, tickets, dépenses de caisse, arrêt de caisse.
-   Manager        : stock (réceptions, pertes), inventaire.
-   Administrateur : tout, plus annulation des ventes, offerts, menu, utilisateurs,
-                    récap de la soirée.
-
-IMPRESSION
-   Bouton "Imprimer" sur chaque ticket. L'imprimante doit être reconnue par le
-   téléphone ou l'ordinateur. Sur Android, une imprimante thermique Bluetooth
-   demande souvent une application de service d'impression (par ex. RawBT).
-   Le ticket est prévu pour du papier 80 mm.
-
-À SAVOIR
-   - Une connexion internet est nécessaire.
-   - La soirée se termine à 4 h du matin.
-   - Faites l'arrêt de caisse de chaque vendeur avant le récap de soirée.
-
-INSTALLER L'APPLICATION (après la mise sur Vercel)
-   Android (Chrome) : bouton "Installer l'application" sur la page de connexion,
-                      ou menu ⋮ > Installer l'application.
-   iPhone (Safari)  : Partager > Sur l'écran d'accueil.
-   Ordinateur       : icône d'installation dans la barre d'adresse (Chrome, Edge).
+À REMPLIR AU DÉMARRAGE
+   - Quantités en stock (inventaire) et coûts d'achat (pour la marge).
+   - Fiches techniques des plats (Menu et fiches > Modifier).
+   - Chaque employé : son compte, son poste, ses horaires, pointage avec le bouton ⏱️.

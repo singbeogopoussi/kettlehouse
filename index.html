@@ -7,7 +7,7 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif;padding-bottom:140px}
 button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:1px solid var(--ln);background:var(--card);border-radius:10px;padding:9px 13px}
 .p{background:var(--ac);border-color:var(--ac);color:var(--on);font-weight:600}button:disabled{opacity:.5}
-input,select{width:100%;padding:10px;border:1px solid var(--ln);border-radius:10px;background:var(--card)}
+input,select,textarea{width:100%;padding:10px;border:1px solid var(--ln);border-radius:10px;background:var(--card)}
 header{display:flex;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--ln);background:var(--card)}
 header img{height:44px;max-width:110px;object-fit:contain}h1{font-size:19px;margin:0;flex:1}h1 small{display:block;font:12px system-ui;color:var(--mu)}
 h2{font-size:16px;margin:18px 0 8px}main{max-width:900px;margin:auto;padding:12px}
@@ -17,8 +17,8 @@ h2{font-size:16px;margin:18px 0 8px}main{max-width:900px;margin:auto;padding:12p
 .it{text-align:left;display:flex;flex-direction:column;justify-content:space-between;min-height:84px;gap:6px}.it b{color:var(--ac)}
 .mu{color:var(--mu);font-size:13px}.bad{color:var(--bad)}
 .row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--card);border:1px solid var(--ln);border-radius:10px;margin-bottom:6px}.row>div:first-child{flex:1;min-width:0}.row input{width:100px}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--ln);z-index:2}
-nav button{flex:1;border:0;border-radius:0;padding:14px 2px;color:var(--mu);font-size:13px}nav button.on{color:var(--ac);font-weight:700}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;overflow-x:auto;background:var(--card);border-top:1px solid var(--ln);z-index:2}
+nav button{flex:1 0 auto;min-width:74px;border:0;border-radius:0;padding:14px 2px;color:var(--mu);font-size:13px}nav button.on{color:var(--ac);font-weight:700}
 #bar{position:fixed;bottom:58px;left:10px;right:10px;max-width:880px;margin:auto;z-index:2;padding:14px}
 dialog{border:1px solid var(--ln);border-radius:16px;background:var(--bg);color:var(--tx);width:min(520px,94vw);max-height:88vh;padding:14px}dialog::backdrop{background:#0008}
 .act{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.act button{flex:1}
@@ -30,7 +30,7 @@ label{display:block;margin:10px 0 4px;font-size:13px;color:var(--mu)}
 @media print{@page{margin:0}body{padding:0;background:#fff}body>*{display:none!important}#print{display:block!important}#print .tk{width:72mm;max-width:100%;margin:0;font-size:12px;padding:2mm}}
 header{background:#000;color:#fff;border-bottom:3px solid #f57c00}header img{height:58px;max-width:130px}h1{font-size:0}h1 small{color:#ddd}header button{background:#000;color:#fff;border-color:#555}
 </style></head><body>
-<header><img id="logo" src="logo.jpg" alt="KettleHouse"><h1>KettleHouse<small id="who">Ouaga 2000, extension Sud vers Salitas</small></h1><button id="out" data-a="logout" hidden>Quitter</button></header>
+<header><img id="logo" src="logo.jpg" alt="KettleHouse"><h1>KettleHouse<small id="who">Ouaga 2000, extension Sud vers Salitas</small></h1><button id="clock" data-a="clock" title="Pointer arrivée ou départ" hidden>⏱️</button><button id="out" data-a="logout" hidden>Quitter</button></header>
 <main><div id="warn" class="note" hidden></div><div id="view">Chargement…</div></main>
 <button id="bar" class="p" data-a="cart" hidden></button><nav id="nav"></nav><dialog id="dlg"></dialog><div id="print"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
