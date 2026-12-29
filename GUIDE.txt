@@ -2,8 +2,11 @@ KETTLEHOUSE - MISE EN LIGNE (environ 20 minutes)
 
 1. BASE DE DONNÉES (supabase.com)
    a. Créez un compte, puis "New project" (région Europe).
-   b. SQL Editor > collez TOUT le contenu de supabase.sql > Run.
-   c. Authentication > Sign In / Providers : désactivez "Allow new users to sign up".
+   b. SQL Editor > collez TOUT supabase.sql > Run (sauf si déjà fait).
+      Puis, dans une nouvelle requête, collez TOUT mise-a-jour.sql > Run.
+   c. Authentication > Sign In / Providers : ACTIVEZ "Allow new users to sign up"
+      et désactivez "Confirm email". Un nouveau compte n'a aucun droit
+      tant que vous ne lui en donnez pas.
 
 2. UTILISATEURS
    a. Authentication > Users > Add user > Create new user (cochez "Auto confirm user").
