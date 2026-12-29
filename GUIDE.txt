@@ -33,3 +33,7 @@ LE CIRCUIT
    - Quantités en stock (inventaire) et coûts d'achat (pour la marge).
    - Fiches techniques des plats (Menu et fiches > Modifier).
    - Chaque employé : son compte, son poste, ses horaires, pointage avec le bouton ⏱️.
+
+PHOTOS DES ARTICLES (facultatif)
+   SQL Editor > collez photos.sql > Run. Ensuite : Menu et fiches > Modifier > Photo.
+   Sans photo, chaque article garde son illustration.
