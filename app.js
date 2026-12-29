@@ -18,6 +18,12 @@ const is=(...r)=>r.includes(me.role);
 const ok_=r=>{if(r.error)throw r.error;return r.data};
 async function run(fn){if(busy)return;busy=true;try{await fn()}catch(e){say(/fetch|network/i.test(e.message||'')?'Pas de connexion internet. Réessayez.':e.message||'Erreur')}finally{busy=false}}
 
+/* ---------- application installable ---------- */
+let invite=null;
+const installee=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();invite=e});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
 /* ---------- connexion ---------- */
 async function start(){
  if(!SUPABASE_URL||!SUPABASE_KEY){$('#view').textContent='Configuration manquante : remplissez le fichier config.js (voir le guide).';return}
@@ -31,8 +37,8 @@ function logo(){$('#logo').src=logoUrl()}
 function login(){me=null;$('#out').hidden=true;$('#nav').innerHTML='';$('#bar').hidden=true;warn('');
  $('#view').innerHTML=`<img src="${logoUrl()}" alt="KettleHouse" style="display:block;width:100%;max-width:360px;margin:8px auto;border-radius:16px">
  <div class="act">${btn('mode','','Se connecter',!signup)}${btn('mode','new','➕ Nouveau compte',signup)}</div>
- ${signup?'<label>Nom et prénom</label><input id="nm" autocomplete="name">':''}<label>Adresse e-mail</label><input id="em" type="email" autocomplete="username"><label>Mot de passe${signup?' (8 caractères minimum)':''}</label><input id="pw" type="password" autocomplete="${signup?'new':'current'}-password">
- <div class="act">${signup?btn('signup','','Créer mon compte',1):btn('signin','','Se connecter',1)}</div>`}
+ ${signup?'<label>Nom et prénom</label><input id="nm" autocomplete="name">':''}<label>Adresse e-mail</label><input id="em" type="email" autocomplete="username"><label>Mot de passe${signup?' (8 caractères minimum)':''}</label><div style="display:flex;gap:8px"><input id="pw" type="password" autocomplete="${signup?'new':'current'}-password"><button type="button" data-a="eye" aria-pressed="false" style="white-space:nowrap">👁 Afficher</button></div>
+ <div class="act">${signup?btn('signup','','Créer mon compte',1):btn('signin','','Se connecter',1)}</div>${installee()?'':`<div class="act">${btn('install','','📲 Installer l’application')}</div>`}`}
 async function enter(user){
  me=ok_(await sb.from('profiles').select('*').eq('id',user.id))[0];
  $('#out').hidden=false;
@@ -139,6 +145,8 @@ function loadLogo(f){const r=new FileReader();r.onload=()=>{const i=new Image();
 /* ---------- actions ---------- */
 const rpc=async(f,a)=>ok_(await sb.rpc(f,a));
 const A={
+ eye:()=>{const i=$('#pw'),v=i.type==='password',b=document.querySelector('[data-a=eye]');i.type=v?'text':'password';b.textContent=v?'🙈 Masquer':'👁 Afficher';b.setAttribute('aria-pressed',v)},
+ install:async()=>{if(invite){invite.prompt();await invite.userChoice;invite=null;return}say(/iPhone|iPad/.test(navigator.userAgent)?'Sur iPhone : ouvrez cette page dans Safari, touchez Partager, puis « Sur l’écran d’accueil ».':'Ouvrez le menu ⋮ du navigateur, puis « Installer l’application » ou « Ajouter à l’écran d’accueil ».')},
  close:close_,print:()=>{$('#print').innerHTML=tk;window.print()},
  signin:()=>run(async()=>{const r=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});if(r.error)return say('E-mail ou mot de passe incorrect.');await enter(r.data.user)}),
  reload:()=>location.reload(),mode:v=>{signup=v==='new';login()},
