@@ -7,6 +7,10 @@ KETTLEHOUSE - MISE EN PLACE
    Authentication > Sign In / Providers : "Allow new users to sign up" ACTIVÉ,
    "Confirm email" désactivé.
 
+   MISE À JOUR 3 (paiements combinés, caisse unique, annulation, modification) :
+   SQL Editor > collez TOUT mise-a-jour-3.sql > Run, UNE seule fois, après installation.sql.
+   Les données sont conservées. Puis redéployez le zip et rechargez l'application.
+
 2. PREMIERS COMPTES (dans l'application, "Nouveau compte", puis dans SQL Editor)
    update profiles set role='admin' where email='votre@adresse.com';
    update profiles set role='proprietaire' where email='proprietaire@adresse.com';
@@ -16,18 +20,25 @@ KETTLEHOUSE - MISE EN PLACE
    vercel.com/drop > déposez le zip > Deploy (config.js est déjà rempli).
 
 QUI FAIT QUOI
-   Propriétaire   consultation, rapports, approbation des prix, annulations et comptes
+   Propriétaire   tableau de bord, rapports, approbation, annulation et modification
    Admin général  tout
-   Gestionnaire   suivi, ventes, prix, annulations, stock, dépenses, équipe
-   Caissier       commandes, encaissement, clôture de caisse
-   Serveur        commandes et suivi de ses tables
-   Barman         commandes boissons, préparation bar, déclarations de sorties
+   Gestionnaire   ventes, prix, stock, dépenses, équipe, récap de soirée (sans le tableau de bord)
+   Caissier       commandes, encaissement, annulation, modification, clôture de caisse
+   Serveur        commandes ; annule ou modifie ses propres ventes
+   Barman         commandes boissons ; annule ou modifie ses propres ventes ; préparation bar
    Cuisinier      préparation cuisine, déclarations de consommation et pertes
    Magasinier     entrées, sorties, inventaires, contrôle des déclarations
 
 LE CIRCUIT
    Serveur envoie > Cuisine/Bar marque "Servi" (le stock est déduit)
    > Caissier encaisse > Gestionnaire vérifie > Propriétaire consulte et approuve.
+
+PAIEMENTS, CAISSE, CORRECTIONS
+   - Paiement combiné : saisissez le montant de chaque moyen (ex. Orange Money + Espèces).
+   - Une seule caisse : la clôture reprend les ventes et dépenses de tout le monde.
+   - Annuler ou modifier : justification obligatoire, visible dans Validations.
+   - Une vente payée puis modifiée doit être encaissée de nouveau (rendez la différence).
+   - Une vente déjà clôturée ne peut plus être modifiée ; seule la direction peut l'annuler.
 
 À REMPLIR AU DÉMARRAGE
    - Quantités en stock (inventaire) et coûts d'achat (pour la marge).
